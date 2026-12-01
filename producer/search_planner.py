@@ -162,7 +162,7 @@ class SearchPlanner:
                         group["count"],
                     )
                     self._planned_found += group["count"]
-                    cluster_succedeed = True
+                    cluster_succeeded = True
                     yield child, group["count"]
                     continue
                 try:
