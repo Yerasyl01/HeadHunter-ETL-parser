@@ -15,6 +15,9 @@ venv/
 .idea/
 .kateproject
 
+# LSP
+pyproject.toml
+
 # Logs
 logs/
 *.log

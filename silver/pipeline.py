@@ -7,13 +7,21 @@ from db.mongo import mongodb
 from silver.transformer import HHVacancyTransformer
 from bronze.normalize import normalize
 
+
 def read_bronze(batch_size: int = 10000) -> Iterator[pl.DataFrame]:
     cursor = mongodb.raw_vacancies.find()
     while True:
         batch = list(itertools.islice(cursor, batch_size))
         if not batch:
             break
-        yield pl.DataFrame([normalize(doc) for doc in batch])
+        normalized = [normalize(doc) for doc in batch]
+        yield pl.DataFrame(
+            normalized,
+            schema_overrides={
+                "professionalRoleIds": pl.List(pl.Int64),
+            },
+        )
+
 
 def main() -> None:
     mongodb.connect()

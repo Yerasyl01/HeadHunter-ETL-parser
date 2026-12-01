@@ -1,60 +1,63 @@
-# Silver Layer Schema
+# Silver Dataset Schema
 
-## Purpose
+## Overview
 
-The Silver layer transforms raw HH vacancy documents stored in MongoDB (Bronze) into a clean, flat, and typed dataset suitable for analytics.
+The Silver layer contains normalized HeadHunter vacancy records prepared for exploratory data analysis and machine learning.
 
-The output is a Polars `DataFrame` written to a Parquet file.
-
----
-
-## Dataset
-
-One row represents **one vacancy**.
-
----
+Each row represents one vacancy. Nested fields from the original vacancy documents are flattened into typed columns, while selected multi-value fields are preserved as lists.
 
 ## Schema
 
-| Column                  | Type           | Source                                          | Description                                                 |
-| ----------------------- | -------------- | ----------------------------------------------- | ----------------------------------------------------------- |
-| `vacancy_id`            | `Int64`        | `vacancyId`                                     | Unique vacancy identifier.                                  |
-| `title`                 | `String`       | `name`                                          | Vacancy title.                                              |
-| `company_id`            | `Int64`        | `company.id`                                    | Employer identifier.                                        |
-| `company_name`          | `String`       | `company.name`                                  | Employer name.                                              |
-| `company_site`          | `String`       | `company.companySiteUrl`                        | Employer website.                                           |
-| `company_trusted`       | `Boolean`      | `company.@trusted`                              | Whether the employer is trusted by HH.                      |
-| `company_accredited_it` | `Boolean`      | `company.accreditedITEmployer`                  | Indicates whether the employer is an accredited IT company. |
-| `salary_from`           | `Int64`        | `compensation.from`                             | Minimum salary.                                             |
-| `salary_to`             | `Int64`        | `compensation.to`                               | Maximum salary.                                             |
-| `salary_currency`       | `String`       | `compensation.currencyCode`                     | Salary currency.                                            |
-| `salary_gross`          | `Boolean`      | `compensation.gross`                            | `true` if salary is before taxes.                           |
-| `salary_mode`           | `String`       | `compensation.mode`                             | Salary period (e.g. `MONTH`).                               |
-| `salary_frequency`      | `String`       | `compensation.frequency`                        | Salary payment frequency.                                   |
-| `published_at`          | `Datetime`     | `publicationTime.$`                             | Vacancy publication timestamp.                              |
-| `area_id`               | `Int64`        | `area.@id`                                      | HH area identifier.                                         |
-| `area_name`             | `String`       | `area.name`                                     | Area name.                                                  |
-| `city`                  | `String`       | `address.city`                                  | City.                                                       |
-| `street`                | `String`       | `address.street`                                | Street.                                                     |
-| `building`              | `String`       | `address.building`                              | Building number.                                            |
-| `latitude`              | `Float64`      | `address.marker.@lat`                           | Vacancy latitude.                                           |
-| `longitude`             | `Float64`      | `address.marker.@lng`                           | Vacancy longitude.                                          |
-| `work_schedule`         | `String`       | `@workSchedule`                                 | General work schedule.                                      |
-| `work_schedule_by_days` | `List[String]` | `workScheduleByDays`                            | Supported work schedule patterns (e.g. `FIVE_ON_TWO_OFF`).  |
-| `working_hours`         | `List[String]` | `workingHours`                                  | Available working-hour options (e.g. `HOURS_8`).            |
-| `work_experience`       | `String`       | `workExperience`                                | Required experience level.                                  |
-| `employment_form`       | `String`       | `employmentForm`                                | Employment type.                                            |
-| `premium`               | `Boolean`      | `vacancyProperties.calculatedStates.HH.premium` | Whether the vacancy has HH Premium status.                  |
-| `responses_count` | `Int64`        | `totalResponsesCount`                           | Total number of responses received.                         |
+| Column | Data type | Description |
+|---|---|---|
+| `vacancy_id` | `Int64` | Unique HeadHunter vacancy identifier. |
+| `title` | `String` | Vacancy title. |
+| `professional_role_ids` | `List(Int64)` | Identifiers of professional roles associated with the vacancy. |
+| `published_at` | `Datetime(us, UTC)` | Original vacancy publication timestamp. |
+| `scraped_at` | `Datetime(us, UTC)` | Timestamp when the vacancy was collected by the ETL pipeline. |
+| `responses_count` | `Int64` | Total number of responses received by the vacancy at collection time. |
+| `company_id` | `Int64` | Employer identifier. |
+| `company_name` | `String` | Employer name. |
+| `company_site` | `String` | Employer website URL. |
+| `company_trusted` | `Boolean` | Whether the employer has the trusted-employer indicator. |
+| `company_accredited_it` | `Boolean` | Whether the employer has IT accreditation. |
+| `salary_from` | `Int64` | Lower bound of the advertised salary range. |
+| `salary_to` | `Int64` | Upper bound of the advertised salary range. |
+| `salary_currency` | `String` | Salary currency code. |
+| `salary_gross` | `Boolean` | Whether the advertised salary is gross (before taxes). |
+| `salary_mode` | `String` | Salary calculation mode. |
+| `salary_frequency` | `String` | Salary payment frequency. |
+| `area_id` | `Int64` | HeadHunter area identifier. |
+| `area_name` | `String` | HeadHunter area name. |
+| `city` | `String` | City specified in the vacancy address. |
+| `street` | `String` | Street specified in the vacancy address. |
+| `building` | `String` | Building specified in the vacancy address. |
+| `latitude` | `Float64` | Geographic latitude of the vacancy address. |
+| `longitude` | `Float64` | Geographic longitude of the vacancy address. |
+| `work_schedule` | `String` | Work schedule type. |
+| `work_schedule_by_days` | `List(String)` | Work schedule details by days. |
+| `working_hours` | `List(String)` | Working-hours information. |
+| `work_experience` | `String` | Required work experience. |
+| `employment_form` | `String` | Employment form. |
+| `premium` | `Boolean` | Whether the vacancy has the premium indicator. |
 
----
+## Timestamp and Vacancy Age
 
-## Transformation Rules
+`published_at` represents the original publication time, while `scraped_at` represents the collection time.
 
-* Nested objects are flattened into columns.
-* Unnecessary UI and platform metadata are removed.
-* Columns are renamed using `snake_case`.
-* Datetime values are converted to Polars `Datetime`.
-* List-valued fields remain `List[String]`.
-* Nullable Bronze fields remain nullable in the Silver dataset.
-* The output is written as a Parquet dataset.
+Vacancy age can be derived during analysis:
+
+\[
+\text{vacancy\_age\_hours} =
+\frac{\text{scraped\_at} - \text{published\_at}}{3600}
+\]
+
+This derived feature measures how long a vacancy had been published when it was collected.
+
+## Research Target
+
+`responses_count` is the primary target variable for the planned analysis.
+
+It represents the total number of responses received by a vacancy at the time of collection. It can be used as a proxy for applicant interest or vacancy competition, but it does not directly measure applicant qualifications or hiring difficulty.
+
+Because vacancies have different publication ages, `vacancy_age_hours` should be considered when analyzing or modeling response counts.

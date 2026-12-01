@@ -1,65 +1,107 @@
+
 def normalize(doc: dict) -> dict:
-    # ---------- top-level ----------
-    doc.setdefault("vacancyId", None)
-    doc.setdefault("name", None)
-    doc.setdefault("@workSchedule", None)
-    doc.setdefault("workExperience", None)
-    doc.setdefault("employmentForm", None)
-    doc.setdefault("totalResponsesCount", None)
+    """Project a raw HH vacancy into a stable Bronze representation."""
 
-    # ---------- publicationTime ----------
-    publication = doc.setdefault("publicationTime", {})
-    publication.setdefault("@timestamp", None)
-    publication.setdefault("$", None)
+    publication = doc.get("publicationTime") or {}
+    company = doc.get("company") or {}
+    compensation = doc.get("compensation") or {}
+    area = doc.get("area") or {}
+    address = doc.get("address") or {}
+    marker = address.get("marker") or {}
 
-    # ---------- company ----------
-    company = doc.setdefault("company", {})
-    company.setdefault("id", None)
-    company.setdefault("name", None)
-    company.setdefault("companySiteUrl", None)
-    company.setdefault("@trusted", None)
-    company.setdefault("accreditedITEmployer", None)
+    vacancy_properties = doc.get("vacancyProperties") or {}
+    calculated_states = vacancy_properties.get("calculatedStates") or {}
+    hh = calculated_states.get("HH") or {}
 
-    # ---------- compensation ----------
-    compensation = doc.setdefault("compensation", {})
-    compensation.setdefault("from", None)
-    compensation.setdefault("to", None)
-    compensation.setdefault("currencyCode", None)
-    compensation.setdefault("gross", None)
-    compensation.setdefault("mode", None)
-    compensation.setdefault("frequency", None)
+    schedules = doc.get("workScheduleByDays") or []
+    hours = doc.get("workingHours") or []
 
-    # ---------- area ----------
-    area = doc.setdefault("area", {})
-    area.setdefault("@id", None)
-    area.setdefault("name", None)
+    # Flatten HH's nested professional-role representation.
+    professional_role_ids = []
+    for group in doc.get("professionalRoleIds") or []:
+        if not isinstance(group, dict):
+            continue
+        role_ids = group.get("professionalRoleId") or []
+        if isinstance(role_ids, int):
+            role_ids = [role_ids]
+        professional_role_ids.extend(
+            role_id for role_id in role_ids
+            if isinstance(role_id, int)
+        )
 
-    # ---------- address ----------
-    address = doc.setdefault("address", {})
-    address.setdefault("city", None)
-    address.setdefault("street", None)
-    address.setdefault("building", None)
+    return {
+        # Vacancy
+        "vacancyId": doc.get("vacancyId"),
+        "name": doc.get("name"),
+        "scrapedAt": doc.get("scrapedAt"),
+        "publicationTime": {
+            "@timestamp": publication.get("@timestamp"),
+            "$": publication.get("$"),
+        },
+        "totalResponsesCount": doc.get("totalResponsesCount"),
 
-    marker = address.setdefault("marker", {})
-    marker.setdefault("@lat", None)
-    marker.setdefault("@lng", None)
+        # Professional roles
+        "professionalRoleIds": professional_role_ids,
 
-    # ---------- workScheduleByDays ----------
-    schedules = doc.setdefault("workScheduleByDays", [])
-    if not schedules:
-        schedules.append({})
-    schedules[0].setdefault("workScheduleByDaysElement", [])
+        # Company
+        "company": {
+            "id": company.get("id"),
+            "name": company.get("name"),
+            "companySiteUrl": company.get("companySiteUrl"),
+            "@trusted": company.get("@trusted"),
+            "accreditedITEmployer": company.get("accreditedITEmployer"),
+        },
 
-    # ---------- workingHours ----------
-    hours = doc.setdefault("workingHours", [])
-    if not hours:
-        hours.append({})
-    hours[0].setdefault("workingHoursElement", [])
+        # Compensation
+        "compensation": {
+            "from": compensation.get("from"),
+            "to": compensation.get("to"),
+            "currencyCode": compensation.get("currencyCode"),
+            "gross": compensation.get("gross"),
+            "mode": compensation.get("mode"),
+            "frequency": compensation.get("frequency"),
+        },
 
-    # ---------- vacancyProperties ----------
-    vacancy_properties = doc.setdefault("vacancyProperties", {})
-    calculated_states = vacancy_properties.setdefault("calculatedStates", {})
-    hh = calculated_states.setdefault("HH", {})
-    hh.setdefault("premium", None)
+        # Location
+        "area": {
+            "@id": area.get("@id"),
+            "name": area.get("name"),
+        },
+        "address": {
+            "city": address.get("city"),
+            "street": address.get("street"),
+            "building": address.get("building"),
+            "marker": {
+                "@lat": marker.get("@lat"),
+                "@lng": marker.get("@lng"),
+            },
+        },
 
-    return doc
+        # Employment
+        "@workSchedule": doc.get("@workSchedule"),
+        "workScheduleByDays": [
+            {
+                "workScheduleByDaysElement":
+                    schedules[0].get("workScheduleByDaysElement") or []
+            }
+        ] if schedules and isinstance(schedules[0], dict) else [
+            {"workScheduleByDaysElement": []}
+        ],
+        "workingHours": [
+            {
+                "workingHoursElement":
+                    hours[0].get("workingHoursElement") or []
+            }
+        ] if hours and isinstance(hours[0], dict) else [
+            {"workingHoursElement": []}
+        ],
+        "workExperience": doc.get("workExperience"),
+        "employmentForm": doc.get("employmentForm"),
+        "vacancyProperties": {
+            "calculatedStates": {
+                "HH": {
+                    "premium": hh.get("premium"),
+                }
+            }
+        },
+    }

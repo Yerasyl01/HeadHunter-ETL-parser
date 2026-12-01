@@ -11,6 +11,7 @@ from bronze.transformer import VacancyTransformer
 from loaders.hh_vacancy_loader import HHVacancyLoader
 from concurrent.futures import ThreadPoolExecutor
 from config import settings
+from datetime import datetime, timezone
 from models.etl_stats import ETLStats
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,8 @@ def main() -> None:
     try:
         mongodb.connect()
         redisdb.connect()
+
+        scraped_at = datetime.now(timezone.utc)
 
         queue = RedisVacancyQueue(redisdb)
         queue.clear()
@@ -31,7 +34,7 @@ def main() -> None:
                     worker_id=i+1,
                     queue=queue,
                     transformer=VacancyTransformer(),
-                    loader=HHVacancyLoader(mongodb),
+                    loader=HHVacancyLoader(mongodb, scraped_at),
                 )
                 for i in range(settings.worker_count)
             ]

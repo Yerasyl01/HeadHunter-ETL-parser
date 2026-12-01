@@ -1,11 +1,5 @@
 import polars as pl
 
-VACANCY_COLUMNS = {
-    "vacancy_id": pl.col("vacancyId"),
-    "title": pl.col("name"),
-    "published_at": pl.col("publicationTime").struct.field("$").str.to_datetime("%Y-%m-%dT%H:%M:%S%.f%:z"),
-    "responses_count": pl.col("totalResponsesCount"),
-}
 COMPANY_COLUMNS = {
     "company_id": pl.col("company").struct.field("id"),
     "company_name": pl.col("company").struct.field("name"),
@@ -41,8 +35,19 @@ EMPLOYMENT_COLUMNS = {
 
 class HHVacancyTransformer:
     def transform(self, bronze: pl.DataFrame) -> pl.DataFrame:
+        vacancy_columns = {
+            "vacancy_id": pl.col("vacancyId"),
+            "title": pl.col("name"),
+            "professional_role_ids": pl.col("professionalRoleIds"),
+            "published_at": pl.col("publicationTime").struct.field("$").str.to_datetime(
+                "%Y-%m-%dT%H:%M:%S%.f%:z"
+            ),
+            "scraped_at": pl.col("scrapedAt").cast(pl.Datetime("us", "UTC")),
+            "responses_count": pl.col("totalResponsesCount"),
+        }
+
         return bronze.select(
-            **VACANCY_COLUMNS,
+            **vacancy_columns,
             **COMPANY_COLUMNS,
             **COMPENSATION_COLUMNS,
             **LOCATION_COLUMNS,
