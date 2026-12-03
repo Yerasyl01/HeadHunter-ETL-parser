@@ -1,4 +1,5 @@
 from typing import TypeAlias
+from dataclasses import dataclass
 
 JSONValue: TypeAlias = (
     dict[str, "JSONValue"]
@@ -10,6 +11,10 @@ JSONValue: TypeAlias = (
     | None
 )
 JSONObject: TypeAlias = dict[str, JSONValue]
-
 Vacancy = JSONObject
-QUEUE_SENTINEL="__QUEUE_CLOSED__"
+
+@dataclass(frozen=True)
+class QueueClosed:
+    """Signal that the queue has been closed."""
+    pass
+QUEUE_SENTINEL = QueueClosed()

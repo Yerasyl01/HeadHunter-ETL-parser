@@ -118,7 +118,7 @@ class SearchPlanner:
                 )
             child = request.with_param(key, value)
         else:
-            child = request.with_param(cluster_name, str(group["id"]))
+            child = request.with_param(cluster_name, group["id"])
 
         if child.params == request.params:
             raise SearchPlanningError(
@@ -247,7 +247,6 @@ class SearchPlanner:
         )
 
     def plan(self) -> Iterator[tuple[SearchRequest, int]]:
-        self._planned_found = 0
         planned = self._plan(SearchRequest.initial())
         self._planned_found = sum(found for _, found in planned)
         yield from planned
