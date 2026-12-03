@@ -77,8 +77,8 @@ def test_discards_incomplete_candidate_and_tries_next_cluster() -> None:
                 "b": group("b", 1501),
             },
             "employment_form": {
-                "full": group("FULL", 1200),
-                "part": group("PART", 1301),
+                "full": group("FULL", 1600),
+                "part": group("PART", 901),
             },
         }),
         request_key(**(BASE | {"experience": "a"})): page(1000),
