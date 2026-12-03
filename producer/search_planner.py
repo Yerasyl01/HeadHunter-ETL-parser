@@ -86,10 +86,8 @@ class SearchPlanner:
             key, value = query.split("=", 1)
             child = request.with_param(key, value)
         else:
-            child = request.with_param(
-                cluster_name,
-                str(group["id"]),
-            )
+            child = request.with_param(cluster_name, group["id"])
+
         if child.params == request.params:
             raise SearchPlanningError(
                 f"Cluster '{cluster_name}' group '{group['title']}' "
@@ -206,4 +204,6 @@ class SearchPlanner:
         raise self._dead_end(request, found_vacancies, depth, group=False)
 
     def plan(self) -> Iterator[tuple[SearchRequest, int]]:
-        yield from self._plan(SearchRequest.initial())
+        planned = self._plan(SearchRequest.initial())
+        self._planned_found = sum(found for _, found in planned)
+        yield from planned

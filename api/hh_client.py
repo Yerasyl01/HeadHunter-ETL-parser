@@ -118,7 +118,8 @@ class HHClient:
                 or exc.response.status_code != 406):
                     raise
                 exc_last = exc
-                seen_versions.add(self._static_version)
+                if self._static_version is not None:
+                    seen_versions.add(self._static_version)
                 logger.warning(
                     "406 attempt=%d server=%s x-static-version=%s x-request-id=%s",
                     attempt + 1,
@@ -128,7 +129,8 @@ class HHClient:
                 )
                 old_version = self._static_version
                 self._bootstrap()
-                seen_versions.add(self._static_version)
+                if self._static_version is not None:
+                    seen_versions.add(self._static_version)
                 if self._static_version != old_version:
                     logger.warning(
                         "X-Static-Version %s -> %s",
@@ -136,6 +138,10 @@ class HHClient:
                         self._static_version,
                     )
                 time.sleep(min(2 ** attempt, 10))
+        if exc_last is None:
+            raise HHAPIError(
+                "Bootstrap retries exhausted without an exception."
+            )
         raise HHAPIError(
             "Failed after bootstrap retries. "
             f"Observed versions: {sorted(seen_versions)}",

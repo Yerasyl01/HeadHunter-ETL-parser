@@ -1,16 +1,15 @@
 from collections import deque
 from contracts import VacancyQueue
-from models.types import Vacancy
-from models.types import QUEUE_SENTINEL
+from models.types import Vacancy, QueueClosed, QUEUE_SENTINEL
 
 class MemoryVacancyQueue(VacancyQueue):
     def __init__(self) -> None:
-        self._queue = deque[Vacancy]()
+        self._queue: deque[Vacancy | QueueClosed] = deque()
 
     def push(self, vacancy: Vacancy) -> None:
         self._queue.append(vacancy)
 
-    def pop(self) -> Vacancy | None:
+    def pop(self, block: bool = False) -> Vacancy | QueueClosed | None:
         if not self._queue:
             return None
         return self._queue.popleft()

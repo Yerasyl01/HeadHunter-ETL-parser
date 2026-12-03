@@ -1,5 +1,5 @@
 from contracts import VacancyQueue, VacancyTransformer, VacancyLoader
-from models.types import QUEUE_SENTINEL
+from models.types import QueueClosed
 from models.etl_stats import ETLStats
 import logging
 logger = logging.getLogger(__name__)
@@ -24,9 +24,10 @@ class VacancyConsumer:
         stats = ETLStats()
         while True:
             vacancy = self._queue.pop(block=True)
-            if vacancy == QUEUE_SENTINEL:
+            if isinstance(vacancy, QueueClosed):
                 break
-            assert vacancy is not None
+            if vacancy is None:
+                continue
             stats.extracted += 1
 
             vacancy = self._transformer.transform(vacancy)

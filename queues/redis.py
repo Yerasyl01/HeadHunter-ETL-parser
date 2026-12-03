@@ -1,8 +1,7 @@
 import json
 from db.redis import RedisManager
 from contracts import VacancyQueue
-from models.types import Vacancy
-from models.types import QUEUE_SENTINEL
+from models.types import Vacancy, QueueClosed, QUEUE_SENTINEL
 from config import settings
 import logging
 logger = logging.getLogger(__name__)
@@ -16,7 +15,7 @@ class RedisVacancyQueue(VacancyQueue):
             json.dumps(vacancy),
         )
 
-    def pop(self, block: bool = False) -> Vacancy | str | None:
+    def pop(self, block: bool = False) -> Vacancy | QueueClosed | None:
         if block:
             result = self._redis.client.blpop(settings.redis_queue_name)
             value = None if result is None else result[1]
@@ -25,16 +24,18 @@ class RedisVacancyQueue(VacancyQueue):
 
         if value is None:
             return None
-
-        if value == QUEUE_SENTINEL:
+        if isinstance(value, list):
+            raise TypeError(f"Unexpected Redis response: {value!r}")
+        if value == "__QUEUE_CLOSED__":
             return QUEUE_SENTINEL
+
         return json.loads(value)
 
     def close(self, worker_count: int = 1) -> None:
         for _ in range(worker_count):
             self._redis.client.rpush(
                 settings.redis_queue_name,
-                QUEUE_SENTINEL,
+                "__QUEUE_CLOSED__",
             )
 
     def clear(self) -> None:
