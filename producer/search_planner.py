@@ -204,6 +204,6 @@ class SearchPlanner:
         raise self._dead_end(request, found_vacancies, depth, group=False)
 
     def plan(self) -> Iterator[tuple[SearchRequest, int]]:
-        planned = self._plan(SearchRequest.initial())
-        self._planned_found = sum(found for _, found in planned)
-        yield from planned
+        self._planned_found = 0
+        self._visited.clear()
+        yield from self._plan(SearchRequest.initial())
