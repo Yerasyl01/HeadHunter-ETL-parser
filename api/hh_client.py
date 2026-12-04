@@ -65,6 +65,16 @@ class HHClient:
     def _get_html(self, url: str, **kwargs) -> str:
         return self._get(url, "text/html", **kwargs).text
 
+    def get_employer_html(self, employer_id: int | str) -> str:
+        employer_id = str(employer_id)
+        if not employer_id.isdecimal():
+            raise ValueError(f"Invalid employer ID: {employer_id!r}")
+        return self._get_html(
+            f"/employer/{employer_id}",
+            params={"tab": "DESCRIPTION"},
+            follow_redirects=True,
+        )
+
     @staticmethod
     def _extract_static_version(html: str) -> str:
         match = re.search(r'"build":\s*"([^"]+)"', html)
