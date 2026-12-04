@@ -3,3 +3,4 @@ httpx
 pymongo
 redis
 polars
+beautifulsoup4
