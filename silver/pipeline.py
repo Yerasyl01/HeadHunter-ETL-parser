@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from db.mongo import mongodb
 from silver.transformer import HHVacancyTransformer
-from bronze.normalize import normalize
+from silver.normalize import normalize
 
 
 def read_bronze(batch_size: int = 10000) -> Iterator[pl.DataFrame]:

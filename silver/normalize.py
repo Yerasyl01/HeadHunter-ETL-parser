@@ -1,4 +1,3 @@
-
 def normalize(doc: dict) -> dict:
     """Project a raw HH vacancy into a stable Bronze representation."""
 
