@@ -2,7 +2,6 @@ import logging
 from datetime import datetime, timezone
 from typing import Protocol
 
-from api.hh_client import HHClient
 from bs4 import BeautifulSoup
 from db.mongo import MongoManager
 
@@ -41,11 +40,12 @@ class EmployerIndustryEnricher:
         mongodb: MongoManager,
     ) -> None:
         self._client = client
+        self._vacancies = mongodb.raw_vacancies
         self._employers = mongodb.employers
 
     def run(self) -> tuple[int, int, int]:
         """Enrich distinct Bronze employers; return (seen, enriched, failed)."""
-        employer_ids = self._employers.database["hh_raw_vacancies"].distinct(
+        employer_ids = self._vacancies.distinct(
             "company.id",
             {"company.id": {"$ne": None}},
         )
