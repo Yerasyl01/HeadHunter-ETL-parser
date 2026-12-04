@@ -79,12 +79,15 @@ The project follows a modular architecture with concurrent ingestion, Redis-back
 
 ### Bronze
 
-* Raw vacancy documents returned by the HH API
+* Raw vacancy documents returned by the HH vacancy search
+* Employer metadata (including displayed industry labels) stored separately and linked by employer ID
 * Stored in MongoDB
 * Preserves the original API structure
 * Serves as the source of truth for downstream processing
 
-### Silver
+#Employer industries are captured as the human-readable labels displayed on the employer profile. The profile currently does not expose verified industry/subindustry numeric IDs in the parsed markup, so the Bronze employer collection does not invent taxonomy IDs. Vacancies keep their `company.id`; downstream Silver jobs can join `hh_raw_vacancies.company.id` to `hh_employers._id`.
+
+## Silver
 
 * Flattened analytical dataset
 * Stored as partitioned Parquet files

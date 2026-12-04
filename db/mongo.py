@@ -41,4 +41,8 @@ class MongoManager:
     def metadata(self) -> Collection:
         return self.database["hh_metadata"]
 
+    @property
+    def employers(self) -> Collection:
+        return self.database["hh_employer_industries"]
+
 mongodb = MongoManager()

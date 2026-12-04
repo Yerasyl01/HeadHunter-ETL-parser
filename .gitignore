@@ -21,6 +21,8 @@ pyproject.toml
 # Logs
 logs/
 *.log
+hh_vacancy_page.json
 
 # Data
-data/
+clickhouse/
+postgres/
