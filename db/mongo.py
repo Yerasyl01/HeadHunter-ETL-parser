@@ -43,6 +43,6 @@ class MongoManager:
 
     @property
     def employers(self) -> Collection:
-        return self.database["hh_employers"]
+        return self.database["hh_employer_industries"]
 
 mongodb = MongoManager()
