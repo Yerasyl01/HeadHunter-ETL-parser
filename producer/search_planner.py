@@ -1,26 +1,31 @@
+from __future__ import annotations
 import logging
 from collections.abc import Iterator
-from api.hh_client import HHClient
+from urllib.parse import parse_qsl
 from models.search import SearchRequest
-from models.hh import SearchClusterGroup, SearchCluster, SearchClusters, ClusterCandidate
-from exceptions.etl import SearchPlanningError, SearchDeadEndError, GroupDeadEndError
+from models.hh import ClusterCandidate, SearchCluster, SearchClusterGroup, SearchClusters
+from exceptions.etl import GroupDeadEndError, SearchDeadEndError, SearchPlanningError
+from typing import TYPE_CHECKING
 
+if TYPE_CHECKING:
+    from api.hh_client import HHClient
 logger = logging.getLogger(__name__)
 
+Plan = list[tuple[SearchRequest, int]]
+RequestKey = frozenset[tuple[str, str]]
+
 class SearchPlanner:
-    ALLOWED_CLUSTERS = {
-        "industry",
-        "subIndustry",
+    MAX_RESULTS = 2000
+    # Provisionally trusted based on facet reconciliation
+    # and sampled cross-group vacancy ID checks.
+    TRUSTED_PARTITIONS = {
         "professional_role",
-        "experience",
-        "employment_form",
-        "work_format",
+        "experience"
     }
 
     def __init__(self, client: HHClient) -> None:
         self._client = client
         self._planned_found = 0
-        self._visited: set[frozenset[tuple[str, str]]] = set()
 
     @property
     def planned_found(self) -> int:
@@ -37,43 +42,56 @@ class SearchPlanner:
         exc = GroupDeadEndError if group else SearchDeadEndError
         return exc(
             "Cannot split search any further. "
-            f"depth={depth}"
-            f"found={found}"
+            f"depth={depth} "
+            f"found={found} "
             f"request={request.params}"
         )
+
+    @staticmethod
+    def _enabled_groups(cluster: SearchCluster) -> list[SearchClusterGroup]:
+        return [
+            group
+            for group in cluster["groups"].values()
+            if not group.get("disabled", False)
+        ]
 
     def _cluster_score(self, cluster: SearchCluster) -> int:
         return max(
             group["count"]
-            for group in cluster["groups"].values()
+            for group in self._enabled_groups(cluster)
         )
 
-    def _candidate_clusters(self,
+    def _facet_total(self, cluster: SearchCluster) -> int:
+        return sum(
+            group["count"]
+            for group in self._enabled_groups(cluster)
+        )
+
+    def _candidate_clusters(
+        self,
         request: SearchRequest,
         search_clusters: SearchClusters,
         indent: str,
     ) -> list[ClusterCandidate]:
-        candidates = []
+        candidates: list[ClusterCandidate] = []
         for name, cluster in search_clusters.items():
-            if (name not in self.ALLOWED_CLUSTERS
-            or name in request.params):
+            if name not in self.TRUSTED_PARTITIONS:
                 continue
-            if (name == "subIndustry"
-            and "." in request.params.get("industry", "")):
+            if name in request.params:
                 continue
-            groups = cluster["groups"]
+            groups = self._enabled_groups(cluster)
             if not groups:
                 continue
             score = self._cluster_score(cluster)
             logger.info(
-                "%sRemaining cluster %-22s groups=%3d largest=%5d",
+                "%sRemaining partition %-22s groups=%3d largest=%5d",
                 indent,
                 name,
                 len(groups),
-                score
+                score,
             )
             candidates.append((score, name, cluster))
-        return sorted(candidates, key=lambda x: x[0])
+        return sorted(candidates, key=lambda candidate: candidate[0])
 
     def _child_request(
         self,
@@ -83,11 +101,39 @@ class SearchPlanner:
     ) -> SearchRequest:
         query = group.get("query")
         if query:
-            key, value = query.split("=", 1)
-            child = request.with_param(key, value)
+            params = parse_qsl(
+                query.lstrip("?"),
+                keep_blank_values=True,
+            )
+            if not params:
+                raise SearchPlanningError(
+                    f"Cluster '{cluster_name}' group '{group['title']}' "
+                    f"has an invalid query: {query!r}"
+                )
+            keys = [key for key, _ in params]
+            if len(keys) != len(set(keys)):
+                raise SearchPlanningError(
+                    f"Cluster '{cluster_name}' group '{group['title']}' "
+                    f"contains duplicate query parameters: {query!r}"
+                )
+            child = request
+            for key, value in params:
+                if not key:
+                    raise SearchPlanningError(
+                        f"Cluster '{cluster_name}' group '{group['title']}' "
+                        "contains an empty parameter name."
+                    )
+                if key in request.params and request.params[key] != value:
+                    raise SearchPlanningError(
+                        f"Cluster '{cluster_name}' group '{group['title']}' "
+                        f"would replace existing parameter '{key}'."
+                    )
+                child = child.with_param(key, value)
         else:
-            child = request.with_param(cluster_name, group["id"])
-
+            child = request.with_param(
+                cluster_name,
+                group["id"],
+            )
         if child.params == request.params:
             raise SearchPlanningError(
                 f"Cluster '{cluster_name}' group '{group['title']}' "
@@ -98,112 +144,138 @@ class SearchPlanner:
     def _plan(
         self,
         request: SearchRequest,
-        parent_found: int | None = None,
         depth: int = 0,
-    ) -> Iterator[tuple[SearchRequest, int]]:
+        ancestors: frozenset[RequestKey] = frozenset(),
+    ) -> Plan:
         key = frozenset(request.params.items())
-        if key in self._visited:
-            raise self._dead_end(request, parent_found or 0, depth, group=True)
-        self._visited.add(key)
+        if key in ancestors:
+            raise self._dead_end(
+                request,
+                found=0,
+                depth=depth,
+                group=depth > 0,
+            )
+        next_ancestors = ancestors | {key}
+        indent = "  " * depth
         response = self._client.get_vacancies(
             request=request,
-            page=0
+            page=0,
         )
         found_vacancies = response["found"]
-        if parent_found is not None and found_vacancies >= parent_found:
-            raise self._dead_end(request, found_vacancies, depth, group=True)
-        indent = '  ' * depth
         logger.info(
             "%sPlanning %s -> %d vacancies",
             indent,
             request.params,
             found_vacancies,
         )
-        if found_vacancies <= 2000:
-            self._planned_found += found_vacancies
-            yield request, found_vacancies
-            return
-
+        # A leaf is determined by the actual search response,
+        # never by the approximate facet count.
+        if found_vacancies <= self.MAX_RESULTS:
+            return [(request, found_vacancies)]
         candidates = self._candidate_clusters(
             request,
             response["search_clusters"],
-            indent
+            indent,
         )
         if not candidates:
-            raise self._dead_end(request, found_vacancies, depth, group=True)
-
+            raise self._dead_end(
+                request,
+                found_vacancies,
+                depth,
+                group=depth > 0,
+            )
         for index, (_, cluster_name, cluster) in enumerate(candidates, start=1):
-            cluster_succeeded = False
+            groups = self._enabled_groups(cluster)
+            # Validate facet coverage before making recursive requests.
+            # This is a consistency check, not mathematical proof of
+            # disjointness; dimensions are provisionally trusted separately.
+            facet_total = self._facet_total(cluster)
+            if facet_total != found_vacancies:
+                logger.warning(
+                    "%sRejected partition '%s': "
+                    "facet total=%d, parent=%d",
+                    indent,
+                    cluster_name,
+                    facet_total,
+                    found_vacancies,
+                )
+                continue
             logger.info(
-                "%sTrying cluster [%d/%d] '%s'",
+                "%sTrying partition [%d/%d] '%s'",
                 indent,
                 index,
                 len(candidates),
                 cluster_name,
             )
-            total_groups = len(cluster["groups"])
-            for i, group in enumerate(cluster["groups"].values(), start=1):
-                logger.info(
-                    "%s[%d/%d] %s (%d)",
-                    indent,
-                    i,
-                    total_groups,
-                    group["title"],
-                    group["count"],
-                )
-                child = self._child_request(request, cluster_name, group)
-                if group["count"] <= 2000:
+            # Transactional planning: don't emit any leaf until every
+            # group in this candidate has been successfully planned.
+            candidate_plan: Plan = []
+            try:
+                for group_index, group in enumerate(groups, start=1):
                     logger.info(
-                        "%sLeaf '%s' (%d)",
+                        "%s[%d/%d] %s (facet count=%d)",
                         indent,
+                        group_index,
+                        len(groups),
                         group["title"],
                         group["count"],
                     )
-                    self._planned_found += group["count"]
-                    cluster_succeeded = True
-                    yield child, group["count"]
-                    continue
-                try:
-                    yielded = False
-                    for result in self._plan(child, found_vacancies, depth + 1):
-                        yielded = True
-                        cluster_succeeded = True
-                        yield result
-                    if yielded:
-                        logger.info(
-                            "%sGroup [%d/%d] '%s' succeeded",
-                            indent,
-                            i,
-                            total_groups,
-                            group["title"],
-                        )
-                except GroupDeadEndError:
-                    logger.info(
-                        "%sGroup [%d/%d] '%s' failed",
-                        indent,
-                        i,
-                        total_groups,
-                        group["title"],
+                    child = self._child_request(
+                        request,
+                        cluster_name,
+                        group,
                     )
-            if cluster_succeeded:
+                    group_plan = self._plan(
+                        child,
+                        depth + 1,
+                        next_ancestors,
+                    )
+                    group_actual = sum(
+                        found for _, found in group_plan
+                    )
+                    if group_actual != group["count"]:
+                        logger.warning(
+                            "%sGroup '%s': facet=%d actual=%d delta=%+d",
+                            indent,
+                            group["title"],
+                            group["count"],
+                            group_actual,
+                            group_actual - group["count"],
+                        )
+                    candidate_plan.extend(group_plan)
+            except SearchPlanningError as exc:
                 logger.info(
-                    "%sCluster [%d/%d] '%s' succeeded",
+                    "%sPartition [%d/%d] '%s' failed: %s",
                     indent,
                     index,
                     len(candidates),
                     cluster_name,
+                    exc,
                 )
-                return
+                continue
+            candidate_actual = sum(
+                found for _, found in candidate_plan
+            )
             logger.info(
-                "%sCluster [%d/%d] '%s' failed",
+                "%sPartition [%d/%d] '%s' succeeded: "
+                "leaves=%d parent=%d actual_children=%d delta=%+d",
                 indent,
                 index,
                 len(candidates),
                 cluster_name,
+                len(candidate_plan),
+                found_vacancies,
+                candidate_actual,
+                candidate_actual - found_vacancies,
             )
-        raise self._dead_end(request, found_vacancies, depth, group=False)
+            return candidate_plan
+        raise self._dead_end(
+            request,
+            found_vacancies,
+            depth,
+            group=depth > 0,
+        )
 
     def plan(self) -> Iterator[tuple[SearchRequest, int]]:
         self._planned_found = 0
-        self._visited.clear()
         yield from self._plan(SearchRequest.initial())
