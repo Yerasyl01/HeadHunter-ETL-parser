@@ -8,6 +8,7 @@ from producer.search_planner import SearchPlanner
 from producer.vacancy_producer import VacancyProducer
 from workers.vacancy_consumer import VacancyConsumer
 from bronze.transformer import VacancyTransformer
+from bronze.employer_enrichment import EmployerIndustryEnricher
 from loaders.hh_vacancy_loader import HHVacancyLoader
 from concurrent.futures import ThreadPoolExecutor
 from config import settings
@@ -73,6 +74,9 @@ def main() -> None:
             for worker_stat in worker_stats:
                 stats.merge(worker_stat)
             logger.info(stats)
+
+            employer_enricher = EmployerIndustryEnricher(client, mongodb)
+            employer_enricher.run()
 
     except Exception:
         logger.exception("ETL terminated unexpectedly.")
