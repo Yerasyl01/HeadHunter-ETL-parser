@@ -1,10 +1,10 @@
 from bronze.pipeline import main as bronze_pipeline
-from silver.pipeline import main as silver_pipeline
+from ml.src.pipeline import main as ml_pipeline
 
 
 def main() -> None:
     bronze_pipeline()
-    silver_pipeline()
+    ml_pipeline()
 
 
 if __name__ == "__main__":

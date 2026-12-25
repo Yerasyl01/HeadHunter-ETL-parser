@@ -4,6 +4,8 @@ A Python Bronze/Silver ETL pipeline for extracting vacancy data from the HeadHun
 
 The project follows a modular architecture with concurrent ingestion, Redis-backed work queues, and a recursive search planner that overcomes the HH API's 2,000-result search limitation.
 
+For ML part and Jupyter notebooks check "ml" folder.
+
 ---
 
 ## Features

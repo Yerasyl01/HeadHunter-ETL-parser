@@ -1,0 +1,70 @@
+{
+  "model_name": "xgboost",
+  "trained_at": "2026-12-25T23:40:47.681417",
+  "results": {
+    "dummy": {
+      "mae": 68.01777543118621,
+      "rmse": 135.9094731785949,
+      "rmsle": 1.5657436461954342
+    },
+    "random_forest": {
+      "mae": 52.15212135738102,
+      "rmse": 111.72932752588683,
+      "rmsle": 1.038210794562973
+    },
+    "xgboost": {
+      "mae": 48.18709182739258,
+      "rmse": 103.51913319526976,
+      "rmsle": 0.9533923352652225
+    },
+    "lightgbm": {
+      "mae": 49.43404141651461,
+      "rmse": 106.74146255836582,
+      "rmsle": 0.9733741238282229
+    }
+  },
+  "feature_count": 41,
+  "features": [
+    "area_id",
+    "area_name",
+    "industry_primary",
+    "num_industries",
+    "primary_role_id",
+    "num_roles",
+    "employment_type",
+    "employment_form",
+    "work_experience_encoded",
+    "salary_from",
+    "salary_to",
+    "salary_currency",
+    "salary_gross",
+    "salary_mode",
+    "salary_frequency",
+    "has_salary",
+    "is_remote",
+    "is_on_site",
+    "is_field_work",
+    "primary_schedule",
+    "min_hours",
+    "max_hours",
+    "has_flexible",
+    "is_premium",
+    "has_ai_assistant",
+    "has_neuro_survey",
+    "has_neuro_call_summary",
+    "has_neuro_response_analyzer",
+    "has_search_label",
+    "has_search_logo",
+    "has_premium_position",
+    "has_auto_renewal",
+    "is_standard",
+    "is_standard_plus",
+    "num_properties",
+    "company_trusted",
+    "company_category",
+    "company_country_id",
+    "company_accredited_it",
+    "company_org_form_id",
+    "vacancy_age_days"
+  ]
+}

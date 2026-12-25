@@ -13,6 +13,24 @@ services:
       redis:
         condition: service_healthy
 
+  ml-prediction:
+    restart: unless-stopped
+    build: .
+    env_file:
+      - .env
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+      REDIS_URL: redis://redis:6379/0
+    command: python ml/scheduler.py
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./ml/models:/app/ml/models
+      - ./ml/logs:/app/ml/logs
+
   mongodb:
     restart: unless-stopped
     image: mongo:8
