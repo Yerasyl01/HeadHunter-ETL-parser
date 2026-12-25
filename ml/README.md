@@ -2,11 +2,9 @@
 
 This directory contains the **batch prediction pipeline** for predicting the number of responses a job vacancy will receive on HeadHunter Kazakhstan (hh.kz). It is built on top of the **bronze layer** database (`hh_etl` in MongoDB) produced by the ETL parser.
 
-The pipeline is integrated into the `HeadHunter-ETL-parser` project under the `ml/` package and satisfies the **Data & ML Components** requirements of the final exam.
-
 ---
 
-## 📋 Data & ML Components — Exam Requirements Mapping
+## 📋 Data & ML Components
 
 | Exam Requirement | Implementation | Location |
 |------------------|----------------|----------|
