@@ -180,7 +180,7 @@ class HHClient:
 
 if __name__ == '__main__':
     import json
-    client = HHClient()
-    data = client._request_json(settings.hh_search_path, params={"page": 0})
-    with open("hh_vacancy_page.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    with HHClient() as client:
+        data = client.get_vacancies(SearchRequest.initial(), page=0)
+        with open("hh_vacancy_page.json", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)

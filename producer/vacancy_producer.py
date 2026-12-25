@@ -55,8 +55,4 @@ class VacancyProducer:
                     queued,
                 )
             total_queued += queued
-        logger.info(
-            "Planner covered %d vacancies",
-            self._planner.planned_found,
-        )
         return total_queued

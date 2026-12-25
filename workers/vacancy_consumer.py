@@ -2,7 +2,9 @@ from contracts import VacancyQueue, VacancyTransformer, VacancyLoader
 from models.types import QueueClosed
 from models.etl_stats import ETLStats
 import logging
+
 logger = logging.getLogger(__name__)
+
 class VacancyConsumer:
     def __init__(
         self,

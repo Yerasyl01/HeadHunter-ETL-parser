@@ -3,8 +3,9 @@ import logging
 from collections.abc import Iterator
 from urllib.parse import parse_qsl
 from models.search import SearchRequest
-from models.hh import ClusterCandidate, SearchCluster, SearchClusterGroup, SearchClusters
+from models.hh import ClusterCandidate, SearchCluster, SearchClusterGroup, SearchClusters, HHVacancyPage
 from exceptions.etl import GroupDeadEndError, SearchDeadEndError, SearchPlanningError
+from producer.area_partitioner import AreaPartitionError, AreaPartitioner
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -19,17 +20,23 @@ class SearchPlanner:
     # Provisionally trusted based on facet reconciliation
     # and sampled cross-group vacancy ID checks.
     TRUSTED_PARTITIONS = {
-        "professional_role",
-        "experience"
+        "experience",
+        "professional_role"
     }
 
-    def __init__(self, client: HHClient) -> None:
-        self._client = client
-        self._planned_found = 0
+    PARTITION_PRIORITY = {
+        "experience": 0,
+        "professional_role": 1
+    }
 
-    @property
-    def planned_found(self) -> int:
-        return self._planned_found
+    def __init__(
+        self,
+        client: HHClient,
+        area_partitioner: AreaPartitioner,
+    ) -> None:
+        self._client = client
+        self._area_partitioner = area_partitioner
+        self._response_cache: dict[RequestKey, HHVacancyPage] = {}
 
     def _dead_end(
         self,
@@ -91,7 +98,13 @@ class SearchPlanner:
                 score,
             )
             candidates.append((score, name, cluster))
-        return sorted(candidates, key=lambda candidate: candidate[0])
+        return sorted(
+            candidates,
+            key=lambda candidate: (
+                self.PARTITION_PRIORITY[candidate[1]],
+                candidate[0],
+            ),
+        )
 
     def _child_request(
         self,
@@ -141,6 +154,15 @@ class SearchPlanner:
             )
         return child
 
+    def _get_response(self, request: SearchRequest) -> HHVacancyPage:
+        key = frozenset(request.params.items())
+        if key not in self._response_cache:
+            self._response_cache[key] = self._client.get_vacancies(
+                request=request,
+                page=0,
+            )
+        return self._response_cache[key]
+
     def _plan(
         self,
         request: SearchRequest,
@@ -157,10 +179,7 @@ class SearchPlanner:
             )
         next_ancestors = ancestors | {key}
         indent = "  " * depth
-        response = self._client.get_vacancies(
-            request=request,
-            page=0,
-        )
+        response = self._get_response(request=request)
         found_vacancies = response["found"]
         logger.info(
             "%sPlanning %s -> %d vacancies",
@@ -172,18 +191,12 @@ class SearchPlanner:
         # never by the approximate facet count.
         if found_vacancies <= self.MAX_RESULTS:
             return [(request, found_vacancies)]
+
         candidates = self._candidate_clusters(
             request,
             response["search_clusters"],
             indent,
         )
-        if not candidates:
-            raise self._dead_end(
-                request,
-                found_vacancies,
-                depth,
-                group=depth > 0,
-            )
         for index, (_, cluster_name, cluster) in enumerate(candidates, start=1):
             groups = self._enabled_groups(cluster)
             # Validate facet coverage before making recursive requests.
@@ -269,6 +282,61 @@ class SearchPlanner:
                 candidate_actual - found_vacancies,
             )
             return candidate_plan
+        
+        # Facet partitions have been exhausted. Try geographic subdivision.
+        try:
+            area_children = self._area_partitioner.child_requests(request)
+        except AreaPartitionError as exc:
+            logger.warning(
+                "%sArea partitioning failed for %s: %s",
+                indent,
+                request.params,
+                exc,
+            )
+        else:
+            if not area_children:
+                logger.info(
+                    "%sArea has no children; cannot subdivide geographically.",
+                )
+            else:
+                logger.info(
+                    "%sTrying area partition: %d children",
+                    indent,
+                    len(area_children),
+                )
+                area_plan: Plan = []
+                try:
+                    for child_index, child in enumerate(
+                        area_children, start=1
+                    ):
+                        logger.info(
+                            "%sArea child [%d/%d]: %s",
+                            indent,
+                            child_index,
+                            len(area_children),
+                            child.params,
+                        )
+                        area_plan.extend(
+                            self._plan(
+                                child,
+                                depth + 1,
+                                next_ancestors,
+                            )
+                        )
+                except SearchPlanningError as exc:
+                    logger.info(
+                        "%sArea partition failed: %s",
+                        indent,
+                        exc,
+                    )
+                else:
+                    logger.info(
+                        "%sArea partition succeeded: leaves=%d",
+                        indent,
+                        len(area_plan),
+                    )
+                    return area_plan
+
         raise self._dead_end(
             request,
             found_vacancies,
@@ -277,5 +345,6 @@ class SearchPlanner:
         )
 
     def plan(self) -> Iterator[tuple[SearchRequest, int]]:
-        self._planned_found = 0
-        yield from self._plan(SearchRequest.initial())
+        planned = self._plan(SearchRequest.initial())
+        planned_found = sum(found for _, found in planned)
+        yield from planned

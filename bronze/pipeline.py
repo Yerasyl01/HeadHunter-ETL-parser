@@ -4,6 +4,9 @@ from db.mongo import mongodb
 from db.redis import redisdb
 from queues.redis import RedisVacancyQueue
 from api.hh_client import HHClient
+from api.area_client import AreaClient
+from utils.area_directory import AreaDirectory
+from producer.area_partitioner import AreaPartitioner
 from producer.search_planner import SearchPlanner
 from producer.vacancy_producer import VacancyProducer
 from workers.vacancy_consumer import VacancyConsumer
@@ -27,8 +30,10 @@ def main() -> None:
         queue = RedisVacancyQueue(redisdb)
         queue.clear()
 
-        with HHClient() as client:
-            planner = SearchPlanner(client)
+        with HHClient() as client, AreaClient() as area_client:
+            area_directory = AreaDirectory.load(area_client)
+            area_partitioner = AreaPartitioner(area_directory)
+            planner = SearchPlanner(client, area_partitioner)
             producer = VacancyProducer(client, queue, planner)
             consumers = [
                 VacancyConsumer(
@@ -48,9 +53,6 @@ def main() -> None:
                 try:
                     queued = producer.run()
                     logger.info("Queued %d vacancies", queued)
-                # except Exception:
-                #     logger.exception("Producer failed")
-                #     raise
                 finally:
                     queue.close(settings.worker_count)
                 worker_stats = []
@@ -75,8 +77,8 @@ def main() -> None:
                 stats.merge(worker_stat)
             logger.info(stats)
 
-            employer_enricher = EmployerIndustryEnricher(client, mongodb)
-            employer_enricher.run()
+            # employer_enricher = EmployerIndustryEnricher(client, mongodb)
+            # employer_enricher.run()
 
     except Exception:
         logger.exception("ETL terminated unexpectedly.")

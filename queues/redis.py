@@ -4,7 +4,9 @@ from contracts import VacancyQueue
 from models.types import Vacancy, QueueClosed, QUEUE_SENTINEL
 from config import settings
 import logging
+
 logger = logging.getLogger(__name__)
+
 class RedisVacancyQueue(VacancyQueue):
     def __init__(self, redisdb: RedisManager):
         self._redis = redisdb
